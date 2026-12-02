@@ -218,7 +218,13 @@ body.is-dragging, body.is-dragging * { cursor: grabbing !important; user-select:
 .hc.miss::before, .hc.miss::after { content: ""; position: absolute; left: 50%; top: 50%; width: 14px; height: 2px; border-radius: 1px; background: #c0392b; }
 .hc.miss::before { transform: translate(-50%, -50%) rotate(45deg); }
 .hc.miss::after { transform: translate(-50%, -50%) rotate(-45deg); }
-.hweek i.miss { background: #d9534f; }
+.hweek .hd { width: 22px; height: 30px; border: 0; padding: 0; background: none; display: flex; flex-direction: column; align-items: center; gap: 1px; cursor: pointer; font: inherit; color: var(--muted); }
+.hweek .hd small { font-size: 9px; line-height: 1; }
+.hweek .hd::after { content: ""; width: 16px; height: 16px; border-radius: 50%; background: var(--line); display: block; font-size: 11px; line-height: 16px; font-weight: 700; color: #fff; text-align: center; }
+.hweek .hd.on::after { content: "\2713"; background: #1f8f6a; }
+.hweek .hd.miss::after { content: "\2715"; background: #d9534f; }
+.hweek .hd.td::after { box-shadow: 0 0 0 1.5px var(--ink); }
+.hweek .hd:disabled { cursor: default; opacity: .5; }
 .habtab td.cnt { padding: 0 8px; white-space: nowrap; color: var(--muted); font-variant-numeric: tabular-nums; }
 .habhint { color: var(--muted); font-size: 12px; margin: 8px 2px 0; }
 .qpick { display: flex; flex-direction: column; gap: 4px; padding: 0 10px 10px; }
@@ -1079,7 +1085,13 @@ button.blk:hover, button.blk:focus-visible { border-color: var(--line); backgrou
     $("habLbl").textContent = fmtDay(today);
     $("wkHabits").innerHTML = S.habits.length ? S.habits.map(function (h) {
       var on = habDone(h.id, today), dots = "";
-      for (var i = 0; i < 7; i++) { var dd = addDays(ws, i); dots += '<i class="' + (habDone(h.id, dd) ? "on" : habMissed(h, dd) ? "miss" : "") + (dd === today ? " td" : "") + '"></i>'; }
+      for (var i = 0; i < 7; i++) {
+        var dd = addDays(ws, i), dn = habDone(h.id, dd), ms = habMissed(h, dd), fut = dd > today;
+        dots += '<button type="button" class="hd' + (dn ? " on" : ms ? " miss" : "") + (dd === today ? " td" : "") + '"' +
+          (fut ? " disabled" : ' data-act="habtog" data-id="' + h.id + '" data-date="' + dd + '"') +
+          ' title="' + parse(dd).toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" }) + (dn ? ": done" : ms ? ": missed (tap to mark done)" : "") + '">' +
+          '<small>' + "MTWTFSS".charAt(i) + '</small></button>';
+      }
       return '<div class="it' + (on ? " done" : "") + '"><input type="checkbox" data-act="habtog" data-id="' + h.id + '" data-date="' + today + '"' + (on ? " checked" : "") + ' aria-label="' + esc(h.name) + ' done today">' +
         '<span class="t2">' + esc(h.name) + '</span><span class="hweek" title="This week, Monday to Sunday">' + dots + '</span></div>';
     }).join("") : '<div class="empty2">No habits yet. <button type="button" class="linkbtn" data-act="view" data-view="habits">Add habits</button></div>';
