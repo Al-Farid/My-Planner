@@ -1066,12 +1066,22 @@ button.blk:hover, button.blk:focus-visible { border-color: var(--line); backgrou
     if (t > 1.6e12 && t < 4e12) { var c = new Date(t), cs = c.getFullYear() + "-" + ("0" + (c.getMonth() + 1)).slice(-2) + "-" + ("0" + c.getDate()).slice(-2); if (cs > from) from = cs; }
     return from;
   }
-  function habMissed(h, d) { return d < todayStr() && d >= habStart(h) && !habDone(h.id, d); }
-  function habToggle(id, d) {
-    var l = S.habitLog[d] || [], i = l.indexOf(id);
-    if (i >= 0) l.splice(i, 1); else l.push(id);
+  function habMissed(h, d) { return habCrossed(h.id, d) || (d < todayStr() && d >= habStart(h) && !habDone(h.id, d)); }
+  /* A day can be done (id), crossed by hand ("x:" + id), or empty. Past empty days count as missed. */
+  function habCrossed(id, d) { var l = S.habitLog[d]; return !!(l && l.indexOf("x:" + id) >= 0); }
+  function habSet(id, d, state) {
+    var l = (S.habitLog[d] || []).filter(function (x) { return x !== id && x !== "x:" + id; });
+    if (state === "done") l.push(id); else if (state === "x") l.push("x:" + id);
     if (l.length) S.habitLog[d] = l; else delete S.habitLog[d];
     touch();
+  }
+  /* tap cycles: empty → done → crossed → empty (a past day that is empty still shows as missed) */
+  function habToggle(id, d, checkOnly) {
+    if (checkOnly) { habSet(id, d, habDone(id, d) ? "" : "done"); return; }
+    var past = d < todayStr();
+    if (habDone(id, d)) habSet(id, d, past ? "" : "x");
+    else if (habCrossed(id, d)) habSet(id, d, "");
+    else habSet(id, d, "done");
   }
   function habStreak(id) {
     var d = todayStr(), n = 0;
@@ -1434,7 +1444,7 @@ button.blk:hover, button.blk:focus-visible { border-color: var(--line); backgrou
       touch(); return;
     }
     if (a === "view") { setViewMode(el.dataset.view); return; }
-    if (a === "habtog") { habToggle(id, el.dataset.date); return; }
+    if (a === "habtog") { habToggle(id, el.dataset.date, el.type === "checkbox"); return; }
     if (a === "calday") { calSel = el.dataset.date; renderCal(); return; }
     if (a === "calprev") { calShift(-1); return; }
     if (a === "calnext") { calShift(1); return; }
