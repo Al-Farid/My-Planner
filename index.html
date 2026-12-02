@@ -220,9 +220,9 @@ body.is-dragging, body.is-dragging * { cursor: grabbing !important; user-select:
 .hc.miss::after { transform: translate(-50%, -50%) rotate(-45deg); }
 .hweek .hd { width: 22px; height: 30px; border: 0; padding: 0; background: none; display: flex; flex-direction: column; align-items: center; gap: 1px; cursor: pointer; font: inherit; color: var(--muted); }
 .hweek .hd small { font-size: 9px; line-height: 1; }
-.hweek .hd::after { content: ""; width: 16px; height: 16px; border-radius: 50%; background: var(--line); display: block; font-size: 11px; line-height: 16px; font-weight: 700; color: #fff; text-align: center; }
-.hweek .hd.on::after { content: "\2713"; background: #1f8f6a; }
-.hweek .hd.miss::after { content: "\2715"; background: #d9534f; }
+.hweek .hd::after { content: ""; width: 14px; height: 14px; border-radius: 50%; background: var(--line); display: block; }
+.hweek .hd.on::after { background: #1f8f6a; }
+.hweek .hd.miss::after { background: #d9534f; }
 .hweek .hd.td::after { box-shadow: 0 0 0 1.5px var(--ink); }
 .hweek .hd:disabled { cursor: default; opacity: .5; }
 .habtab td.cnt { padding: 0 8px; white-space: nowrap; color: var(--muted); font-variant-numeric: tabular-nums; }
@@ -925,7 +925,7 @@ button.blk:hover, button.blk:focus-visible { border-color: var(--line); backgrou
   });
   function growNotes() {
     var ta = $("wkNotes"); if (!ta || !ta.offsetParent) return;
-    ta.style.flex = "none"; ta.style.height = "0px";
+    ta.style.flex = "none"; ta.style.minHeight = "0px"; ta.style.height = "0px";
     var need = Math.max(104, ta.scrollHeight + 4);
     ta.style.height = ""; ta.style.flex = "";
     ta.style.minHeight = need + "px";
