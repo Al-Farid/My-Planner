@@ -223,6 +223,16 @@ body.is-dragging, body.is-dragging * { cursor: grabbing !important; user-select:
 .hweek .hd::after { content: ""; width: 14px; height: 14px; border-radius: 50%; background: var(--line); display: block; }
 .hweek .hd.on::after { background: #1f8f6a; }
 .hweek .hd.miss::after { background: #d9534f; }
+.hweek .hd.part::after { background: var(--pc); }
+.hc.part::after { content: ""; position: absolute; inset: 7px; border-radius: 4px; background: var(--pc); }
+.hc.sm.on::after { inset: 10px; }
+.habtab tr.hsubrow th.hn { font-weight: 400; padding-left: 26px; color: var(--muted); font-size: 12px; }
+.habtab tr.hsubrow td { background: color-mix(in srgb, var(--surface2) 40%, transparent); }
+.it.hsub { padding-left: 30px; min-height: 0; }
+.it.hsub .t2 { font-size: 13px; color: var(--muted); }
+.hcount { font-weight: 600; margin-left: 4px; }
+.habadd #habParts { flex: 2 1 260px; }
+#habSubs, #habInto { font: inherit; border: 1px solid var(--line); border-radius: 8px; padding: 7px 10px; background: var(--surface); color: var(--ink); }
 .hweek .hd.td::after { box-shadow: 0 0 0 1.5px var(--ink); }
 .hweek .hd:disabled { cursor: default; opacity: .5; }
 .habtab td.cnt { padding: 0 8px; white-space: nowrap; color: var(--muted); font-variant-numeric: tabular-nums; }
@@ -365,6 +375,7 @@ button.blk:hover, button.blk:focus-visible { border-color: var(--line); backgrou
     </div>
     <form class="habadd" id="habAdd" autocomplete="off">
       <input type="text" id="habName" maxlength="40" placeholder="New habit, for example: 5 prayers" aria-label="New habit">
+      <input type="text" id="habParts" maxlength="300" placeholder="Parts, optional: Fajr, Dhuhr, Asr, Maghrib, Isha" aria-label="Parts, separated by commas">
       <button class="btn primary" type="submit">Add habit</button>
     </form>
     <div class="habscroll" id="habGrid"></div>
@@ -1067,6 +1078,54 @@ button.blk:hover, button.blk:focus-visible { border-color: var(--line); backgrou
     return from;
   }
   function habMissed(h, d) { return habCrossed(h.id, d) || (d < todayStr() && d >= habStart(h) && !habDone(h.id, d)); }
+  /* ---- habits with parts (e.g. 5 prayers → Fajr, Dhuhr, Asr, Maghrib, Isha) ---- */
+  function subsOf(h) { return Array.isArray(h.subs) ? h.subs : []; }
+  function habFirst(h) { var f = habStart(h); subsOf(h).forEach(function (x) { var g = habStart(x); if (g < f) f = g; }); return f; }
+  /* share of the habit done that day: 1 = complete; the main id on its own (older days) also counts as complete */
+  function habFrac(h, d) {
+    var ss = subsOf(h);
+    if (habDone(h.id, d)) return 1;
+    if (!ss.length) return 0;
+    var n = 0; ss.forEach(function (x) { if (habDone(x.id, d)) n++; });
+    return n / ss.length;
+  }
+  /* "done" | "part" | "miss" | "" (empty today or before tracking) | "fut" */
+  function habState(h, d) {
+    if (d > todayStr()) return "fut";
+    if (habCrossed(h.id, d)) return "miss";
+    var f = habFrac(h, d);
+    if (f >= 1) return "done";
+    if (f > 0) return "part";
+    return d < todayStr() && d >= habFirst(h) ? "miss" : "";
+  }
+  /* red → amber → green by share done */
+  function habColor(f) { return "hsl(" + Math.round(4 + 146 * f) + ",58%," + Math.round(48 - 6 * f) + "%)"; }
+  function findHab(id) {
+    for (var i = 0; i < S.habits.length; i++) {
+      var h = S.habits[i]; if (h.id === id) return { h: h, sub: null };
+      var ss = subsOf(h); for (var j = 0; j < ss.length; j++) if (ss[j].id === id) return { h: h, sub: ss[j] };
+    }
+    return null;
+  }
+  function logEdit(d, remove, add) {
+    var l = (S.habitLog[d] || []).filter(function (x) { return remove.indexOf(x) < 0; });
+    add.forEach(function (x) { if (l.indexOf(x) < 0) l.push(x); });
+    if (l.length) S.habitLog[d] = l; else delete S.habitLog[d];
+  }
+  function allIds(h) { var a = [h.id, "x:" + h.id]; subsOf(h).forEach(function (x) { a.push(x.id, "x:" + x.id); }); return a; }
+  /* whole habit: "done" ticks every part, "x" crosses it, "" clears it */
+  function habSetAll(h, d, state) {
+    var ss = subsOf(h);
+    logEdit(d, allIds(h), state === "done" ? (ss.length ? ss.map(function (x) { return x.id; }) : [h.id]) : state === "x" ? ["x:" + h.id] : []);
+    touch();
+  }
+  /* one part: tick or untick it (an older "whole habit done" day is first turned into all parts done) */
+  function habToggleSub(h, sub, d) {
+    if (habDone(h.id, d)) logEdit(d, [h.id], subsOf(h).map(function (x) { return x.id; }));
+    logEdit(d, ["x:" + h.id], []);
+    if (habDone(sub.id, d)) logEdit(d, [sub.id], []); else logEdit(d, ["x:" + sub.id], [sub.id]);
+    touch();
+  }
   /* A day can be done (id), crossed by hand ("x:" + id), or empty. Past empty days count as missed. */
   function habCrossed(id, d) { var l = S.habitLog[d]; return !!(l && l.indexOf("x:" + id) >= 0); }
   function habSet(id, d, state) {
@@ -1077,6 +1136,14 @@ button.blk:hover, button.blk:focus-visible { border-color: var(--line); backgrou
   }
   /* tap cycles: empty → done → crossed → empty (a past day that is empty still shows as missed) */
   function habToggle(id, d, checkOnly) {
+    var fh = findHab(id);
+    if (fh && fh.sub) { habToggleSub(fh.h, fh.sub, d); return; }
+    if (fh && subsOf(fh.h).length) {
+      var st = habState(fh.h, d), past = d < todayStr();
+      if (checkOnly) { habSetAll(fh.h, d, st === "done" ? "" : "done"); return; }
+      habSetAll(fh.h, d, st === "done" ? (past ? "" : "x") : habCrossed(fh.h.id, d) ? "" : "done");
+      return;
+    }
     if (checkOnly) { habSet(id, d, habDone(id, d) ? "" : "done"); return; }
     var past = d < todayStr();
     if (habDone(id, d)) habSet(id, d, past ? "" : "x");
@@ -1094,16 +1161,24 @@ button.blk:hover, button.blk:focus-visible { border-color: var(--line); backgrou
     /* today's habits on the weekly plan */
     $("habLbl").textContent = fmtDay(today);
     $("wkHabits").innerHTML = S.habits.length ? S.habits.map(function (h) {
-      var on = habDone(h.id, today), dots = "";
+      var ss = subsOf(h), f = habFrac(h, today), on = f >= 1, dots = "";
       for (var i = 0; i < 7; i++) {
-        var dd = addDays(ws, i), dn = habDone(h.id, dd), ms = habMissed(h, dd), fut = dd > today;
-        dots += '<button type="button" class="hd' + (dn ? " on" : ms ? " miss" : "") + (dd === today ? " td" : "") + '"' +
-          (fut ? " disabled" : ' data-act="habtog" data-id="' + h.id + '" data-date="' + dd + '"') +
-          ' title="' + parse(dd).toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" }) + (dn ? ": done" : ms ? ": missed (tap to mark done)" : "") + '">' +
+        var dd = addDays(ws, i), st = habState(h, dd), fr = habFrac(h, dd);
+        dots += '<button type="button" class="hd ' + (st === "fut" ? "" : st) + (dd === today ? " td" : "") + '"' +
+          (st === "part" ? ' style="--pc:' + habColor(fr) + '"' : "") +
+          (st === "fut" ? " disabled" : ' data-act="habtog" data-id="' + h.id + '" data-date="' + dd + '"') +
+          ' title="' + parse(dd).toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" }) +
+          (st === "done" ? ": done" : st === "part" ? ": " + Math.round(fr * ss.length) + " of " + ss.length : st === "miss" ? ": missed" : "") + '">' +
           '<small>' + "MTWTFSS".charAt(i) + '</small></button>';
       }
-      return '<div class="it' + (on ? " done" : "") + '"><input type="checkbox" data-act="habtog" data-id="' + h.id + '" data-date="' + today + '"' + (on ? " checked" : "") + ' aria-label="' + esc(h.name) + ' done today">' +
-        '<span class="t2">' + esc(h.name) + '</span><span class="hweek" title="This week, Monday to Sunday">' + dots + '</span></div>';
+      var row = '<div class="it' + (on ? " done" : "") + '"><input type="checkbox" data-act="habtog" data-id="' + h.id + '" data-date="' + today + '"' + (on ? " checked" : "") + ' aria-label="' + esc(h.name) + ' done today">' +
+        '<span class="t2">' + esc(h.name) + (ss.length ? ' <small class="hcount" style="color:' + (f > 0 ? habColor(f) : "var(--muted)") + '">' + Math.round(f * ss.length) + '/' + ss.length + '</small>' : "") +
+        '</span><span class="hweek" title="This week, Monday to Sunday">' + dots + '</span></div>';
+      ss.forEach(function (x) {
+        var sd = habDone(x.id, today) || habDone(h.id, today);
+        row += '<div class="it hsub' + (sd ? " done" : "") + '"><input type="checkbox" data-act="habtog" data-id="' + x.id + '" data-date="' + today + '"' + (sd ? " checked" : "") + ' aria-label="' + esc(x.name) + ' done today"><span class="t2">' + esc(x.name) + '</span></div>';
+      });
+      return row;
     }).join("") : '<div class="empty2">No habits yet. <button type="button" class="linkbtn" data-act="view" data-view="habits">Add habits</button></div>';
     /* month grid */
     var y = +habMonth.slice(0, 4), m = +habMonth.slice(5, 7), days = new Date(y, m, 0).getDate();
@@ -1115,8 +1190,34 @@ button.blk:hover, button.blk:focus-visible { border-color: var(--line); backgrou
       head += '<th class="' + (ds === today ? "td" : "") + '">' + d + '<small>' + parse(ds).toLocaleDateString("en-US", { weekday: "narrow" }) + '</small></th>';
     }
     head += '<th>Done</th></tr>';
+    var subRows = function (h) {
+      return subsOf(h).map(function (x) {
+        var c2 = 0;
+        var cells2 = dates.map(function (ds) {
+          var on2 = habDone(x.id, ds) || habDone(h.id, ds), fut2 = ds > today;
+          var miss2 = !on2 && !fut2 && (habCrossed(x.id, ds) || habCrossed(h.id, ds) || (ds < today && ds >= habFirst(h)));
+          if (on2) c2++;
+          return '<td class="' + (ds === today ? "td" : "") + '"><button type="button" class="hc sm' + (on2 ? " on" : "") + (miss2 ? " miss" : "") + (fut2 ? " fut" : "") + '"' +
+            (fut2 ? " disabled" : ' data-act="habtog" data-id="' + x.id + '" data-date="' + ds + '"') + ' aria-label="' + esc(x.name) + ' ' + ds + (on2 ? " done" : miss2 ? " missed" : "") + '"></button></td>';
+        }).join("");
+        return '<tr class="hsubrow"><th class="hn"><span class="hsubname">' + esc(x.name) + '</span></th>' + cells2 + '<td class="cnt">' + c2 + '</td></tr>';
+      }).join("");
+    };
     var body = S.habits.map(function (h) {
       var cnt = 0, upto = 0;
+      if (subsOf(h).length) {
+        var cellsP = dates.map(function (ds) {
+          var st = habState(h, ds), fr = habFrac(h, ds);
+          if (st === "done") cnt++; if (st !== "fut") upto++;
+          return '<td class="' + (ds === today ? "td" : "") + '"><button type="button" class="hc ' + (st === "done" ? "on" : st) + '"' + (st === "part" ? ' style="--pc:' + habColor(fr) + '"' : "") +
+            (st === "fut" ? " disabled" : ' data-act="habtog" data-id="' + h.id + '" data-date="' + ds + '"') +
+            ' aria-label="' + esc(h.name) + ' ' + ds + (st === "done" ? " done" : st === "part" ? " " + Math.round(fr * subsOf(h).length) + " of " + subsOf(h).length : st === "miss" ? " missed" : "") + '"></button></td>';
+        }).join("");
+        var warnP = habDel === h.id;
+        return '<tr><th class="hn"><button type="button" class="hname" data-act="habren" data-id="' + h.id + '">' + esc(h.name) + '</button>' +
+          '<button type="button" class="hdel' + (warnP ? " warn" : "") + '" data-act="habdel" data-id="' + h.id + '" aria-label="Delete ' + esc(h.name) + '">' + (warnP ? "Delete?" : "&times;") + '</button></th>' + cellsP +
+          '<td class="cnt">' + cnt + '/' + upto + '</td></tr>' + subRows(h);
+      }
       var cells = dates.map(function (ds) {
         var on = habDone(h.id, ds), fut = ds > today, miss = habMissed(h, ds);
         if (on) cnt++; if (!fut) upto++;
@@ -1133,9 +1234,12 @@ button.blk:hover, button.blk:focus-visible { border-color: var(--line); backgrou
   $("habAdd").addEventListener("submit", function (e) {
     e.preventDefault();
     var n = $("habName").value.trim(); if (!n) { $("habName").focus(); return; }
-    S.habits.push({ id: "h" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), name: n });
-    $("habName").value = ""; touch(); $("habName").focus();
+    var nh = { id: newHabId(), name: n }, parts = $("habParts").value.split(",").map(function (x) { return x.trim(); }).filter(Boolean);
+    if (parts.length) nh.subs = parts.map(function (x) { return { id: newHabId(), name: x }; });
+    S.habits.push(nh);
+    $("habName").value = ""; $("habParts").value = ""; touch(); $("habName").focus();
   });
+  function newHabId() { return "h" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6); }
   function monthShift(k) { var y = +habMonth.slice(0, 4), m = +habMonth.slice(5, 7) - 1 + k; var d = new Date(y, m, 1); habMonth = d.getFullYear() + "-" + ("0" + (d.getMonth() + 1)).slice(-2); renderHabits(); }
 
   /* ---------- study blocks: adjust a task's blocks, rename block times ---------- */
@@ -1172,9 +1276,13 @@ button.blk:hover, button.blk:focus-visible { border-color: var(--line); backgrou
   }
   function openHabRename(h) {
     var m = blockModal(); bmState = { kind: "habit", id: h.id };
-    $("bmTitle").textContent = "Rename habit";
-    $("bmSub").textContent = "";
-    $("bmBody").innerHTML = '<span>Habit</span><input type="text" id="habRen" maxlength="40" value="' + esc(h.name) + '">';
+    $("bmTitle").textContent = "Edit habit";
+    $("bmSub").textContent = "Parts: one per line. The habit is complete when every part is ticked. Leave empty for a single tick.";
+    var others = S.habits.filter(function (x) { return x.id !== h.id; });
+    $("bmBody").innerHTML = '<span>Habit</span><input type="text" id="habRen" maxlength="40" value="' + esc(h.name) + '">' +
+      '<span style="margin-top:6px">Parts</span><textarea id="habSubs" rows="5" placeholder="Fajr&#10;Dhuhr&#10;Asr&#10;Maghrib&#10;Isha">' + esc(subsOf(h).map(function (x) { return x.name; }).join("\n")) + '</textarea>' +
+      (others.length ? '<span style="margin-top:6px">Or move this habit into another one as a part (keeps its history)</span><select id="habInto"><option value="">Keep as its own habit</option>' +
+        others.map(function (x) { return '<option value="' + x.id + '">' + esc(x.name) + '</option>'; }).join("") + '</select>' : "");
     $("bmBtns").innerHTML = '<button type="button" class="btn" data-act="bm-cancel">Cancel</button><button type="submit" class="btn primary">Save</button>';
     m.hidden = false; $("habRen").focus();
   }
@@ -1199,8 +1307,26 @@ button.blk:hover, button.blk:focus-visible { border-color: var(--line); backgrou
       t.slots = t.slots.filter(function (x) { return x.slice(0, 10) !== old; });
       picked.forEach(function (b) { var k = nd + "|" + b; if (t.slots.indexOf(k) < 0) t.slots.push(k); });
     } else if (bmState.kind === "habit") {
-      var hv = $("habRen").value.trim();
-      S.habits.forEach(function (h) { if (h.id === bmState.id && hv) h.name = hv; });
+      var hv = $("habRen").value.trim(), hh = S.habits.filter(function (h) { return h.id === bmState.id; })[0];
+      if (hh) {
+        if (hv) hh.name = hv;
+        var old = subsOf(hh), lines = $("habSubs").value.split("\n").map(function (x) { return x.trim(); }).filter(Boolean);
+        var ns = lines.map(function (nm) { var keep = old.filter(function (x) { return x.name === nm; })[0]; return keep || { id: newHabId(), name: nm }; });
+        if (ns.length) hh.subs = ns; else delete hh.subs;
+        var into = $("habInto") ? $("habInto").value : "";
+        var tgt = into && S.habits.filter(function (h) { return h.id === into; })[0];
+        if (tgt) {
+          /* this habit becomes a part of tgt; its parts (if any) become parts of tgt; ids are kept so history stays */
+          var add = subsOf(hh).length ? subsOf(hh) : [{ id: hh.id, name: hh.name }];
+          if (!subsOf(tgt).length) {
+            /* tgt had no parts yet: keep tgt's own ticks as a part named after it */
+            tgt.subs = [{ id: tgt.id + "p", name: tgt.name }];
+            Object.keys(S.habitLog).forEach(function (k) { if (S.habitLog[k].indexOf(tgt.id) >= 0) logEdit(k, [tgt.id], [tgt.id + "p"]); });
+          }
+          tgt.subs = tgt.subs.concat(add);
+          S.habits = S.habits.filter(function (h) { return h.id !== hh.id; });
+        }
+      }
     } else {
       S.blocks = {};
       BLOCKS.forEach(function (b) { var v = $("bt_" + b.id).value.trim(); if (v && v !== DEFAULT_LABELS[b.id]) S.blocks[b.id] = v; });
@@ -1456,8 +1582,9 @@ button.blk:hover, button.blk:focus-visible { border-color: var(--line); backgrou
     if (a === "habdel") {
       if (habDel !== id) { habDel = id; clearTimeout(habDelT); habDelT = setTimeout(function () { habDel = null; renderHabits(); }, 3000); renderHabits(); return; }
       habDel = null;
+      var gone = []; S.habits.forEach(function (h) { if (h.id === id) gone = allIds(h); });
       S.habits = S.habits.filter(function (h) { return h.id !== id; });
-      Object.keys(S.habitLog).forEach(function (k) { S.habitLog[k] = S.habitLog[k].filter(function (x) { return x !== id; }); if (!S.habitLog[k].length) delete S.habitLog[k]; });
+      Object.keys(S.habitLog).forEach(function (k) { S.habitLog[k] = S.habitLog[k].filter(function (x) { return gone.indexOf(x) < 0; }); if (!S.habitLog[k].length) delete S.habitLog[k]; });
       touch(); return;
     }
     if (a === "edit") { openEditor({ kind: "task", id: id, date: el.dataset.date || null }); return; }

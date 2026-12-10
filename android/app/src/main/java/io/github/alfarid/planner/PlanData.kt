@@ -19,7 +19,8 @@ data class Task(
     val due: String = ""
 )
 
-data class Habit(val name: String, val days: Set<String>, val from: String = "2026-11-23")
+data class Habit(val name: String, val days: Set<String>, val from: String = "2026-11-23",
+                 val part: Map<String, Double> = emptyMap(), val crossed: Set<String> = emptySet())
 
 data class Plan(
     val sections: List<String>,
@@ -84,7 +85,12 @@ object PlanData {
             val habits = (0 until (ha?.length() ?: 0)).mapNotNull { i ->
                 val h = ha!!.optJSONObject(i) ?: return@mapNotNull null
                 val dd = h.optJSONArray("d")
-                Habit(h.optString("n"), (0 until (dd?.length() ?: 0)).map { dd!!.optString(it) }.toSet(), h.optString("f", "2026-11-23"))
+                val pj = h.optJSONObject("p")
+                val part = mutableMapOf<String, Double>()
+                pj?.keys()?.forEach { k -> part[k] = pj.optDouble(k, 0.0) }
+                val xj = h.optJSONArray("x")
+                Habit(h.optString("n"), (0 until (dd?.length() ?: 0)).map { dd!!.optString(it) }.toSet(), h.optString("f", "2026-11-23"),
+                    part, (0 until (xj?.length() ?: 0)).map { xj!!.optString(it) }.toSet())
             }
             val sd = o.optJSONObject("secDue")
             val secDue = mutableMapOf<String, String>()

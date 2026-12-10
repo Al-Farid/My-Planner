@@ -144,11 +144,22 @@ function habitFeed(d) {
   const log = d.habitLog && typeof d.habitLog === "object" ? d.habitLog : {};
   const since = new Date(); since.setDate(since.getDate() - 21);
   const cut = since.getFullYear() + "-" + String(since.getMonth() + 1).padStart(2, "0") + "-" + String(since.getDate()).padStart(2, "0");
-  return hs.map((h) => ({
-    n: String(h.name || ""),
-    f: habitStart(h),
-    d: Object.keys(log).filter((k) => k >= cut && Array.isArray(log[k]) && log[k].includes(h.id)).sort()
-  }));
+  // A habit with parts is complete when every part is ticked; part-way days go in p as a share 0–1.
+  return hs.map((h) => {
+    const subs = Array.isArray(h.subs) ? h.subs : [];
+    const done = [], part = {}, cross = [];
+    Object.keys(log).filter((k) => k >= cut && Array.isArray(log[k])).sort().forEach((k) => {
+      const l = log[k];
+      if (l.includes("x:" + h.id)) { cross.push(k); return; }
+      if (l.includes(h.id)) { done.push(k); return; }
+      if (!subs.length) return;
+      const n = subs.filter((s) => l.includes(s.id)).length;
+      if (n === subs.length) done.push(k); else if (n > 0) part[k] = Math.round((n / subs.length) * 100) / 100;
+    });
+    let from = habitStart(h);
+    subs.forEach((s) => { const f = habitStart(s); if (f < from) from = f; });
+    return { n: String(h.name || ""), f: from, d: done, p: part, x: cross };
+  });
 }
 
 function compactPlan(d, uid) {

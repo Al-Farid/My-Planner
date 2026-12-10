@@ -59,7 +59,7 @@ object BoardRenderer {
     private class Entry(
         val text: String, val blocks: List<Boolean>, val color: Int, val light: Int,
         val done: Boolean, val star: Boolean, val chip: String = "", val sub: String = "",
-        val miss: List<Boolean> = emptyList()
+        val miss: List<Boolean> = emptyList(), val frac: List<Double> = emptyList()
     )
 
     private var cardAlpha = 255
@@ -133,7 +133,8 @@ object BoardRenderer {
         val note = plan.notes[wsIso].orEmpty()
         val habits = plan.habits.map { h ->
             Entry(h.name, weekDates.map { h.days.contains(it) }, 0, 0, h.days.contains(todayIso), false,
-                miss = weekDates.map { it < todayIso && it >= h.from && !h.days.contains(it) })
+                miss = weekDates.map { h.crossed.contains(it) || (it < todayIso && it >= h.from && !h.days.contains(it) && (h.part[it] ?: 0.0) <= 0.0) },
+                frac = weekDates.map { if (h.days.contains(it)) 1.0 else h.part[it] ?: 0.0 })
         }
 
         // Size the left boxes by what they hold, within limits.
@@ -266,9 +267,11 @@ object BoardRenderer {
                 for (k in 0 until 7) {
                     val cx = right - (6 - k) * step - dot
                     p.style = Paint.Style.FILL
+                    val fr = e.frac.getOrElse(k) { 0.0 }
                     p.color = when {
                         e.blocks.getOrElse(k) { false } -> 0xFF1F8F6A.toInt()
                         e.miss.getOrElse(k) { false } -> 0xFFD9534F.toInt()
+                        fr > 0.0 -> android.graphics.Color.HSVToColor(floatArrayOf((4 + 146 * fr).toFloat(), 0.62f, 0.78f - 0.06f * fr.toFloat()))
                         else -> OFF
                     }
                     c.drawCircle(cx, mid, dot, p)
