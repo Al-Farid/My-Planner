@@ -688,7 +688,35 @@ button.blk:hover, button.blk:focus-visible { border-color: var(--line); backgrou
   }
 
   /* ---------- render ---------- */
+  /* One-time regrouping of the separate prayer / meal / face-routine habits into habits with parts.
+     Ids are built from the old ids, so every device that runs this ends up with the same result. */
+  function groupHabitsOnce() {
+    var hs = S.habits, by = function (re) { return hs.filter(function (h) { return !subsOf(h).length && re.test(h.name.trim()); })[0]; };
+    var stem = function (h) { return String(h.id).slice(0, -4); }, changed = false;
+    var copyLog = function (from, to) {
+      Object.keys(S.habitLog).forEach(function (k) {
+        var l = S.habitLog[k];
+        if (l.indexOf(from) >= 0 && l.indexOf(to) < 0) l.push(to);
+        if (l.indexOf("x:" + from) >= 0 && l.indexOf("x:" + to) < 0) l.push("x:" + to);
+      });
+    };
+    var fajr = by(/^fajr$/i), da = by(/^dh?u?hu?r\s*\/\s*asr$/i), mi = by(/^maghrib\s*\/\s*isha$/i);
+    if (fajr && da && mi) {
+      var st = stem(fajr), asr = { id: st + "as00", name: "Asr" }, isha = { id: st + "is00", name: "Isha" };
+      copyLog(da.id, asr.id); copyLog(mi.id, isha.id);
+      var pr = { id: st + "pr00", name: "5 Prayers", subs: [{ id: fajr.id, name: "Fajr" }, { id: da.id, name: "Dhuhr" }, asr, { id: mi.id, name: "Maghrib" }, isha] };
+      hs.splice(hs.indexOf(fajr), 1, pr);
+      S.habits = hs = hs.filter(function (h) { return h !== da && h !== mi; });
+      changed = true;
+    }
+    var meals = by(/^3\s*meals$/i);
+    if (meals) { var m = stem(meals); meals.subs = [{ id: m + "br00", name: "Breakfast" }, { id: m + "lu00", name: "Lunch" }, { id: m + "di00", name: "Dinner" }]; changed = true; }
+    var fr = by(/^(2\s*)?fr$/i);
+    if (fr) { var f = stem(fr); fr.name = "Face Routine"; fr.subs = [{ id: f + "mo00", name: "Morning" }, { id: f + "ni00", name: "Night" }]; changed = true; }
+    if (changed) queueSave();
+  }
   function render() {
+    groupHabitsOnce();
     applyBlockLabels();
     var total = S.tasks.length, done = S.tasks.filter(function (t) { return t.done; }).length;
     var sched = S.tasks.filter(function (t) { return !t.done && t.slots.length; }).length;
