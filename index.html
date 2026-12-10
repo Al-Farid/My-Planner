@@ -229,6 +229,8 @@ body.is-dragging, body.is-dragging * { cursor: grabbing !important; user-select:
 .habtab tr.hsubrow th.hn { font-weight: 400; padding-left: 26px; color: var(--muted); font-size: 12px; }
 .habtab tr.hsubrow td { background: color-mix(in srgb, var(--surface2) 40%, transparent); }
 .it.hsub { padding-left: 30px; min-height: 0; }
+.it.hsub .hweek .hd { height: 22px; }
+.it.hsub .hweek .hd::after { width: 11px; height: 11px; }
 .it.hsub .t2 { font-size: 13px; color: var(--muted); }
 .hcount { font-weight: 600; margin-left: 4px; }
 .habadd #habParts { flex: 2 1 260px; }
@@ -1148,6 +1150,21 @@ button.blk:hover, button.blk:focus-visible { border-color: var(--line); backgrou
     touch();
   }
   /* one part: tick or untick it (an older "whole habit done" day is first turned into all parts done) */
+  function subState(h, x, d) {
+    if (d > todayStr()) return "fut";
+    if (habDone(x.id, d) || habDone(h.id, d)) return "done";
+    if (habCrossed(x.id, d) || habCrossed(h.id, d)) return "miss";
+    return d < todayStr() && d >= habFirst(h) ? "miss" : "";
+  }
+  /* dot tap on a part: done -> crossed (today) / empty (past) ; crossed -> empty ; empty -> done */
+  function habCycleSub(h, sub, d) {
+    if (habDone(h.id, d)) logEdit(d, [h.id], subsOf(h).map(function (x) { return x.id; }));
+    if (habCrossed(h.id, d)) logEdit(d, ["x:" + h.id], subsOf(h).map(function (x) { return "x:" + x.id; }));
+    if (habDone(sub.id, d)) logEdit(d, [sub.id], d < todayStr() ? [] : ["x:" + sub.id]);
+    else if (habCrossed(sub.id, d)) logEdit(d, ["x:" + sub.id], []);
+    else logEdit(d, ["x:" + sub.id], [sub.id]);
+    touch();
+  }
   function habToggleSub(h, sub, d) {
     if (habDone(h.id, d)) logEdit(d, [h.id], subsOf(h).map(function (x) { return x.id; }));
     logEdit(d, ["x:" + h.id], []);
@@ -1165,7 +1182,7 @@ button.blk:hover, button.blk:focus-visible { border-color: var(--line); backgrou
   /* tap cycles: empty → done → crossed → empty (a past day that is empty still shows as missed) */
   function habToggle(id, d, checkOnly) {
     var fh = findHab(id);
-    if (fh && fh.sub) { habToggleSub(fh.h, fh.sub, d); return; }
+    if (fh && fh.sub) { if (checkOnly) habToggleSub(fh.h, fh.sub, d); else habCycleSub(fh.h, fh.sub, d); return; }
     if (fh && subsOf(fh.h).length) {
       var st = habState(fh.h, d), past = d < todayStr();
       if (checkOnly) { habSetAll(fh.h, d, st === "done" ? "" : "done"); return; }
@@ -1192,7 +1209,7 @@ button.blk:hover, button.blk:focus-visible { border-color: var(--line); backgrou
       var ss = subsOf(h), f = habFrac(h, today), on = f >= 1, dots = "";
       for (var i = 0; i < 7; i++) {
         var dd = addDays(ws, i), st = habState(h, dd), fr = habFrac(h, dd);
-        dots += '<button type="button" class="hd ' + (st === "fut" ? "" : st) + (dd === today ? " td" : "") + '"' +
+        dots += '<button type="button" class="hd ' + (st === "fut" ? "" : st === "done" ? "on" : st) + (dd === today ? " td" : "") + '"' +
           (st === "part" ? ' style="--pc:' + habColor(fr) + '"' : "") +
           (st === "fut" ? " disabled" : ' data-act="habtog" data-id="' + h.id + '" data-date="' + dd + '"') +
           ' title="' + parse(dd).toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" }) +
@@ -1203,8 +1220,14 @@ button.blk:hover, button.blk:focus-visible { border-color: var(--line); backgrou
         '<span class="t2">' + esc(h.name) + (ss.length ? ' <small class="hcount" style="color:' + (f > 0 ? habColor(f) : "var(--muted)") + '">' + Math.round(f * ss.length) + '/' + ss.length + '</small>' : "") +
         '</span><span class="hweek" title="This week, Monday to Sunday">' + dots + '</span></div>';
       ss.forEach(function (x) {
-        var sd = habDone(x.id, today) || habDone(h.id, today);
-        row += '<div class="it hsub' + (sd ? " done" : "") + '"><input type="checkbox" data-act="habtog" data-id="' + x.id + '" data-date="' + today + '"' + (sd ? " checked" : "") + ' aria-label="' + esc(x.name) + ' done today"><span class="t2">' + esc(x.name) + '</span></div>';
+        var sd = habDone(x.id, today) || habDone(h.id, today), sdots = "";
+        for (var j = 0; j < 7; j++) {
+          var sdd = addDays(ws, j), sst = subState(h, x, sdd);
+          sdots += '<button type="button" class="hd ' + (sst === "done" ? "on" : sst === "fut" ? "" : sst) + (sdd === today ? " td" : "") + '"' +
+            (sst === "fut" ? " disabled" : ' data-act="habtog" data-id="' + x.id + '" data-date="' + sdd + '"') +
+            ' title="' + esc(x.name) + ', ' + parse(sdd).toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" }) + (sst === "done" ? ": done" : sst === "miss" ? ": missed" : "") + '"></button>';
+        }
+        row += '<div class="it hsub' + (sd ? " done" : "") + '"><input type="checkbox" data-act="habtog" data-id="' + x.id + '" data-date="' + today + '"' + (sd ? " checked" : "") + ' aria-label="' + esc(x.name) + ' done today"><span class="t2">' + esc(x.name) + '</span><span class="hweek">' + sdots + '</span></div>';
       });
       return row;
     }).join("") : '<div class="empty2">No habits yet. <button type="button" class="linkbtn" data-act="view" data-view="habits">Add habits</button></div>';
@@ -1222,8 +1245,7 @@ button.blk:hover, button.blk:focus-visible { border-color: var(--line); backgrou
       return subsOf(h).map(function (x) {
         var c2 = 0;
         var cells2 = dates.map(function (ds) {
-          var on2 = habDone(x.id, ds) || habDone(h.id, ds), fut2 = ds > today;
-          var miss2 = !on2 && !fut2 && (habCrossed(x.id, ds) || habCrossed(h.id, ds) || (ds < today && ds >= habFirst(h)));
+          var s2 = subState(h, x, ds), on2 = s2 === "done", fut2 = s2 === "fut", miss2 = s2 === "miss";
           if (on2) c2++;
           return '<td class="' + (ds === today ? "td" : "") + '"><button type="button" class="hc sm' + (on2 ? " on" : "") + (miss2 ? " miss" : "") + (fut2 ? " fut" : "") + '"' +
             (fut2 ? " disabled" : ' data-act="habtog" data-id="' + x.id + '" data-date="' + ds + '"') + ' aria-label="' + esc(x.name) + ' ' + ds + (on2 ? " done" : miss2 ? " missed" : "") + '"></button></td>';
