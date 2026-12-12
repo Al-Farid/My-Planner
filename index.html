@@ -229,6 +229,8 @@ body.is-dragging, body.is-dragging * { cursor: grabbing !important; user-select:
 .habtab tr.hsubrow th.hn { font-weight: 400; padding-left: 26px; color: var(--muted); font-size: 12px; }
 .habtab tr.hsubrow td { background: color-mix(in srgb, var(--surface2) 40%, transparent); }
 .it.hsub { padding-left: 30px; min-height: 0; }
+.hfold { border: 0; background: none; padding: 0 6px 0 0; font-size: 15px; line-height: 1; color: var(--muted); cursor: pointer; display: inline-block; transition: transform .15s; vertical-align: 1px; }
+.hfold.open { transform: rotate(90deg); }
 .it.hsub .hweek .hd { height: 22px; }
 .it.hsub .hweek .hd::after { width: 11px; height: 11px; }
 .it.hsub .t2 { font-size: 13px; color: var(--muted); }
@@ -1109,6 +1111,9 @@ button.blk:hover, button.blk:focus-visible { border-color: var(--line); backgrou
   }
   function habMissed(h, d) { return habCrossed(h.id, d) || (d < todayStr() && d >= habStart(h) && !habDone(h.id, d)); }
   /* ---- habits with parts (e.g. 5 prayers → Fajr, Dhuhr, Asr, Maghrib, Isha) ---- */
+  var habOpen = {}; try { habOpen = JSON.parse(localStorage.getItem("planner-hab-open1") || "{}") || {}; } catch (e) { habOpen = {}; }
+  function habFold(id) { if (habOpen[id]) delete habOpen[id]; else habOpen[id] = 1; try { localStorage.setItem("planner-hab-open1", JSON.stringify(habOpen)); } catch (e) {} render(); }
+  function foldBtn(h) { var o = !!habOpen[h.id]; return '<button type="button" class="hfold' + (o ? " open" : "") + '" data-act="habfold" data-id="' + h.id + '" aria-expanded="' + o + '" aria-label="' + (o ? "Hide" : "Show") + ' parts of ' + esc(h.name) + '">&#9656;</button>'; }
   function subsOf(h) { return Array.isArray(h.subs) ? h.subs : []; }
   function habFirst(h) { var f = habStart(h); subsOf(h).forEach(function (x) { var g = habStart(x); if (g < f) f = g; }); return f; }
   /* share of the habit done that day: 1 = complete; the main id on its own (older days) also counts as complete */
@@ -1217,9 +1222,9 @@ button.blk:hover, button.blk:focus-visible { border-color: var(--line); backgrou
           '<small>' + "MTWTFSS".charAt(i) + '</small></button>';
       }
       var row = '<div class="it' + (on ? " done" : "") + '"><input type="checkbox" data-act="habtog" data-id="' + h.id + '" data-date="' + today + '"' + (on ? " checked" : "") + ' aria-label="' + esc(h.name) + ' done today">' +
-        '<span class="t2">' + esc(h.name) + (ss.length ? ' <small class="hcount" style="color:' + (f > 0 ? habColor(f) : "var(--muted)") + '">' + Math.round(f * ss.length) + '/' + ss.length + '</small>' : "") +
+        '<span class="t2">' + (ss.length ? foldBtn(h) : "") + esc(h.name) + (ss.length ? ' <small class="hcount" style="color:' + (f > 0 ? habColor(f) : "var(--muted)") + '">' + Math.round(f * ss.length) + '/' + ss.length + '</small>' : "") +
         '</span><span class="hweek" title="This week, Monday to Sunday">' + dots + '</span></div>';
-      ss.forEach(function (x) {
+      if (habOpen[h.id]) ss.forEach(function (x) {
         var sd = habDone(x.id, today) || habDone(h.id, today), sdots = "";
         for (var j = 0; j < 7; j++) {
           var sdd = addDays(ws, j), sst = subState(h, x, sdd);
@@ -1242,6 +1247,7 @@ button.blk:hover, button.blk:focus-visible { border-color: var(--line); backgrou
     }
     head += '<th>Done</th></tr>';
     var subRows = function (h) {
+      if (!habOpen[h.id]) return "";
       return subsOf(h).map(function (x) {
         var c2 = 0;
         var cells2 = dates.map(function (ds) {
@@ -1264,7 +1270,7 @@ button.blk:hover, button.blk:focus-visible { border-color: var(--line); backgrou
             ' aria-label="' + esc(h.name) + ' ' + ds + (st === "done" ? " done" : st === "part" ? " " + Math.round(fr * subsOf(h).length) + " of " + subsOf(h).length : st === "miss" ? " missed" : "") + '"></button></td>';
         }).join("");
         var warnP = habDel === h.id;
-        return '<tr><th class="hn"><button type="button" class="hname" data-act="habren" data-id="' + h.id + '">' + esc(h.name) + '</button>' +
+        return '<tr><th class="hn">' + foldBtn(h) + '<button type="button" class="hname" data-act="habren" data-id="' + h.id + '">' + esc(h.name) + '</button>' +
           '<button type="button" class="hdel' + (warnP ? " warn" : "") + '" data-act="habdel" data-id="' + h.id + '" aria-label="Delete ' + esc(h.name) + '">' + (warnP ? "Delete?" : "&times;") + '</button></th>' + cellsP +
           '<td class="cnt">' + cnt + '/' + upto + '</td></tr>' + subRows(h);
       }
@@ -1620,6 +1626,7 @@ button.blk:hover, button.blk:focus-visible { border-color: var(--line); backgrou
       touch(); return;
     }
     if (a === "view") { setViewMode(el.dataset.view); return; }
+    if (a === "habfold") { habFold(id); return; }
     if (a === "habtog") { habToggle(id, el.dataset.date, el.type === "checkbox"); return; }
     if (a === "calday") { calSel = el.dataset.date; renderCal(); return; }
     if (a === "calprev") { calShift(-1); return; }
